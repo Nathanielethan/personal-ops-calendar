@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Operations — Personal Calendar</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+  :root{
+    --bg:#F3F1EC;
+    --panel:#FFFFFF;
+    --ink:#17171A;
+    --ink-soft:#4A4A52;
+    --ink-faint:#8A8A93;
+    --line:#D9D6CE;
+    --line-soft:#E9E6DF;
+    --field:#FAF9F6;
+
+    --accent:#2E47C9;          /* cobalt — UI accent */
+    --today:#2E47C9;
+
+    --action:#7A5A1E;  --action-soft:#F3E9D2;     /* Action */
+    --reminder:#B3362C; --reminder-soft:#F8E0DC;  /* Reminder */
+    --completed:#4A7A56; --completed-soft:#E0EDE3; /* Completed */
+
+    --radius:6px;
+    --shadow:0 1px 2px rgba(20,20,30,0.05), 0 6px 20px rgba(20,20,30,0.06);
+    --serif:'Instrument Serif', Georgia, 'Times New Roman', serif;
+    --sans:'Inter', system-ui, -apple-system, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;-webkit-font-smoothing:antialiased;}
+  button, input, select, textarea{font-family:var(--sans);}
+  #app{max-width:1200px;margin:0 auto;padding:30px 22px 80px;}
+
+  /* ---------- Header ---------- */
+  header.top{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-bottom:20px;margin-bottom:22px;border-bottom:1px solid var(--line);flex-wrap:wrap;}
+  .brand{display:flex;align-items:center;gap:14px;}
+  .monogram{width:42px;height:42px;border-radius:50%;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:24px;line-height:1;padding-bottom:2px;}
+  .brand .eyebrow{font-size:10.5px;letter-spacing:2px;text-transform:uppercase;color:var(--ink-faint);margin:0 0 1px;font-weight:600;}
+  .brand h1{font-family:var(--serif);font-weight:400;font-size:32px;letter-spacing:0.1px;margin:0;line-height:1;}
+  .brand h1 em{color:var(--accent);}
+  .top-right{display:flex;align-items:center;gap:18px;}
+  .today-line{font-size:12px;color:var(--ink-soft);}
+  .sign-out-link{font-size:11.5px;color:var(--ink-faint);text-decoration:underline;cursor:pointer;}
+  .sign-out-link:hover{color:var(--ink);}
+
+  /* ---------- Tabs ---------- */
+  nav.tabs{display:inline-flex;gap:2px;margin-bottom:22px;background:var(--line-soft);padding:3px;border-radius:999px;flex-wrap:wrap;}
+  nav.tabs button{font-size:12.5px;font-weight:600;background:transparent;border:none;color:var(--ink-soft);padding:8px 18px;cursor:pointer;border-radius:999px;}
+  nav.tabs button.active{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,0.08);}
+  nav.tabs button:not(.active):hover{color:var(--ink);}
+
+  /* ---------- Year nav / toolbar ---------- */
+  .year-nav{display:flex;align-items:center;gap:10px;margin-bottom:18px;flex-wrap:wrap;}
+  .icon-btn{background:var(--panel);border:1px solid var(--line);width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:15px;color:var(--ink);line-height:1;}
+  .icon-btn:hover{border-color:var(--ink);}
+  .yr{font-family:var(--serif);font-size:30px;min-width:76px;text-align:center;line-height:1;}
+  .pill-btn{font-size:11.5px;font-weight:600;color:var(--ink-soft);background:var(--panel);border:1px solid var(--line);padding:7px 14px;border-radius:999px;cursor:pointer;}
+  .pill-btn:hover{border-color:var(--ink);color:var(--ink);}
+  .toolbar-right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;}
+  .select{font-size:12px;font-weight:600;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 12px;cursor:pointer;outline:none;}
+  .select:focus{border-color:var(--ink);}
+
+  /* ---------- Layout ---------- */
+  .layout{display:grid;grid-template-columns:1fr 290px;gap:26px;align-items:start;}
+  @media (max-width:900px){.layout{grid-template-columns:1fr;}}
+  .months{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+  @media (max-width:820px){.months{grid-template-columns:repeat(2,1fr);}}
+  @media (max-width:560px){.months{grid-template-columns:1fr;}}
+  .months.single-month{grid-template-columns:1fr;}
+
+  .month-card{background:var(--panel);border:1px solid var(--line-soft);border-radius:10px;padding:16px 16px 12px;box-shadow:var(--shadow);}
+  .month-card.current{border-color:var(--ink);}
+  .month-card h3{font-family:var(--serif);font-weight:400;font-size:21px;margin:0 0 10px;display:flex;align-items:baseline;justify-content:space-between;cursor:pointer;}
+  .month-card h3 span{font-family:var(--sans);font-size:10px;color:var(--ink-faint);font-weight:600;letter-spacing:1px;}
+  .months.single-month .month-card{padding:22px 24px 20px;}
+  .months.single-month .month-card h3{font-size:30px;margin-bottom:14px;cursor:default;}
+
+  .dow-row{display:grid;grid-template-columns:repeat(7,1fr);margin-bottom:4px;}
+  .dow-row div{font-size:9.5px;color:var(--ink-faint);text-align:center;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;}
+  .single .dow-row div, .months.single-month .dow-row div{font-size:11px;}
+  .day-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;}
+  .day-cell{aspect-ratio:1;border:none;background:transparent;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;position:relative;font-size:12px;color:var(--ink);font-variant-numeric:tabular-nums;}
+  .day-cell.pad{visibility:hidden;cursor:default;}
+  .day-cell.weekend{color:var(--ink-faint);}
+  .day-cell:hover:not(.pad){background:var(--line-soft);}
+  .day-cell.today{background:var(--today);color:#fff;font-weight:700;}
+  .day-cell .dots{display:flex;gap:2px;position:absolute;bottom:2px;}
+  .day-cell .dots i{width:4px;height:4px;border-radius:50%;display:block;}
+  .day-cell.today .dots i{box-shadow:0 0 0 1px #fff;}
+
+  /* Single-month fixed-size boxes (kept from the GR10K version) */
+  .day-grid.single{gap:4px;}
+  .day-grid.single .day-cell{aspect-ratio:auto;height:96px;border-radius:6px;border:1px solid var(--line-soft);align-items:flex-start;justify-content:flex-start;padding:6px 6px 4px;background:var(--field);overflow:hidden;font-size:13px;}
+  .day-grid.single .day-cell.weekend{background:#F1EFEA;}
+  .day-grid.single .day-cell.today{background:#EEF1FC;border-color:var(--today);color:var(--ink);}
+  .day-grid.single .day-cell.today .daynum{background:var(--today);color:#fff;border-radius:999px;padding:0 6px;}
+  .day-grid.single .day-cell:hover{border-color:var(--ink-faint);}
+  .day-grid.single .daynum{font-weight:700;margin-bottom:4px;flex-shrink:0;font-size:12px;}
+  .day-grid.single .dots{position:static;display:flex;flex-direction:column;gap:2px;width:100%;overflow:hidden;}
+  .chip{font-size:10px;line-height:1.35;padding:1px 5px 1px 6px;border-radius:3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;text-align:left;flex-shrink:0;border-left:3px solid currentColor;}
+  .chip.is-reminder::before{content:"◆ ";font-size:8px;}
+  .chip.is-done{background:var(--completed-soft) !important;color:var(--completed) !important;text-decoration:line-through;}
+  .more{font-size:9.5px;color:var(--ink-faint);flex-shrink:0;}
+
+  /* ---------- Sidebar ---------- */
+  .side-card{background:var(--panel);border:1px solid var(--line-soft);border-radius:10px;padding:16px 16px 14px;box-shadow:var(--shadow);margin-bottom:16px;}
+  .side-card h4{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--ink-faint);margin:0 0 10px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:6px;}
+  .side-card h4 .link{font-size:10.5px;letter-spacing:0;text-transform:none;color:var(--accent);cursor:pointer;font-weight:600;}
+  .row-item{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line-soft);cursor:pointer;}
+  .row-item:first-of-type{border-top:none;padding-top:2px;}
+  .row-item .rdate{font-size:10.5px;font-weight:700;color:var(--ink-soft);min-width:42px;padding-top:1px;}
+  .row-item.overdue .rdate{color:var(--reminder);}
+  .row-item .rtext{flex:1;min-width:0;}
+  .row-item .rtitle{font-size:12.5px;font-weight:600;line-height:1.3;}
+  .row-item .rmeta{font-size:10.5px;color:var(--ink-faint);margin-top:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
+  .empty-note{font-size:12px;color:var(--ink-faint);font-style:italic;margin:0;}
+  .legend-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-soft);padding:4px 0;}
+  .swatch{width:10px;height:10px;border-radius:50%;flex-shrink:0;display:inline-block;}
+
+  /* ---------- Badges ---------- */
+  .badge{font-size:9.5px;letter-spacing:0.5px;text-transform:uppercase;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap;display:inline-block;}
+  .badge.action{background:var(--action-soft);color:var(--action);}
+  .badge.reminder{background:var(--reminder-soft);color:var(--reminder);}
+  .badge.completed{background:var(--completed-soft);color:var(--completed);}
+  .badge.kind{background:var(--line-soft);color:var(--ink-soft);}
+  .badge.role{color:#fff;}
+
+  /* ---------- Modal ---------- */
+  .overlay{position:fixed;inset:0;background:rgba(20,20,26,0.42);display:none;align-items:center;justify-content:center;padding:20px;z-index:50;}
+  .overlay.open{display:flex;}
+  .modal{background:var(--panel);border-radius:12px;max-width:480px;width:100%;max-height:88vh;overflow-y:auto;padding:22px 24px 24px;box-shadow:0 24px 70px rgba(0,0,0,0.25);}
+  .modal-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;}
+  .modal-head h2{font-family:var(--serif);font-weight:400;font-size:26px;margin:0;line-height:1.1;}
+  .close{background:none;border:none;font-size:18px;cursor:pointer;color:var(--ink-faint);line-height:1;padding:4px;}
+  .close:hover{color:var(--ink);}
+
+  .entry-item{border:1px solid var(--line-soft);border-left:4px solid var(--line);border-radius:6px;padding:10px 12px;margin-bottom:8px;}
+  .entry-item.done{opacity:0.72;}
+  .entry-item.done .entry-title{text-decoration:line-through;}
+  .entry-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;}
+  .entry-title{font-size:13.5px;font-weight:600;}
+  .entry-time{font-size:11px;color:var(--ink-faint);font-weight:600;margin-right:4px;}
+  .entry-badges{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;}
+  .entry-notes{font-size:12px;color:var(--ink-soft);margin-top:5px;line-height:1.45;white-space:pre-wrap;}
+  .entry-actions{display:flex;gap:12px;margin-top:8px;font-size:11px;color:var(--ink-faint);}
+  .entry-actions span{cursor:pointer;text-decoration:underline;}
+  .entry-actions span:hover{color:var(--ink);}
+
+  form.new-entry{margin-top:16px;border-top:1px solid var(--line);padding-top:14px;}
+  .form-heading{font-size:10.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--ink-faint);margin:0 0 10px;font-weight:700;}
+  .field{margin-bottom:11px;}
+  .field > label{display:block;font-size:11px;font-weight:600;color:var(--ink-soft);margin-bottom:4px;}
+  .input, .field input[type=text], .field textarea, .field input[type=date], .field input[type=time]{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:13px;background:var(--field);outline:none;color:var(--ink);}
+  .field input:focus, .field textarea:focus, .input:focus{border-color:var(--ink);}
+  .field textarea{resize:vertical;min-height:56px;}
+  .seg{display:flex;gap:6px;flex-wrap:wrap;}
+  .seg button{flex:1;min-width:70px;border:1px solid var(--line);background:var(--panel);padding:7px 8px;border-radius:999px;font-size:11.5px;font-weight:600;cursor:pointer;color:var(--ink-soft);display:inline-flex;align-items:center;justify-content:center;gap:6px;}
+  #role-toggle button{flex:0 1 auto;white-space:nowrap;padding:7px 12px;}
+  .seg button:hover{border-color:var(--ink-faint);}
+  .seg button.sel{background:var(--ink);border-color:var(--ink);color:#fff;}
+  .seg button.sel.t-action{background:var(--action);border-color:var(--action);}
+  .seg button.sel.t-reminder{background:var(--reminder);border-color:var(--reminder);}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .btn-primary{width:100%;background:var(--ink);color:#fff;border:none;padding:11px;border-radius:999px;font-weight:600;font-size:12.5px;cursor:pointer;margin-top:4px;}
+  .btn-primary:hover{background:#000;}
+  .btn-primary:disabled{opacity:0.6;cursor:default;}
+  .btn-ghost{width:100%;background:none;border:none;color:var(--ink-faint);font-size:11.5px;text-decoration:underline;cursor:pointer;padding:8px 0 0;}
+  .btn-ghost:hover{color:var(--ink);}
+  .editing-badge{background:var(--accent);color:#fff;font-size:9px;letter-spacing:0.6px;padding:2px 7px;border-radius:999px;font-weight:700;margin-left:6px;vertical-align:middle;}
+
+  /* ---------- Roles manager ---------- */
+  .role-edit-row{display:grid;grid-template-columns:36px 1fr auto;gap:8px;align-items:center;margin-bottom:8px;}
+  .role-edit-row input[type=color]{width:36px;height:34px;border:1px solid var(--line);border-radius:6px;padding:2px;background:var(--panel);cursor:pointer;}
+  .role-edit-row label{font-size:11px;color:var(--ink-soft);display:flex;align-items:center;gap:4px;white-space:nowrap;}
+  .role-edit-row.archived input[type=text]{color:var(--ink-faint);text-decoration:line-through;}
+  .hint{font-size:11.5px;color:var(--ink-faint);line-height:1.5;margin:0 0 14px;}
+
+  /* ---------- Weekly review ---------- */
+  .reviews-wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:26px;align-items:start;}
+  @media (max-width:900px){.reviews-wrap{grid-template-columns:1fr;}}
+  .review-form{background:var(--panel);border:1px solid var(--line-soft);border-radius:10px;padding:20px 22px;box-shadow:var(--shadow);position:sticky;top:20px;}
+  .review-form h3{font-family:var(--serif);font-weight:400;font-size:26px;margin:0 0 14px;}
+  .todo-rows{display:flex;flex-direction:column;gap:6px;margin-bottom:8px;}
+  .todo-row{display:grid;grid-template-columns:1fr 120px 30px;gap:6px;}
+  .todo-row select{font-size:12px;border:1px solid var(--line);border-radius:6px;background:var(--field);padding:0 6px;}
+  .todo-row button{background:none;border:1px solid var(--line);border-radius:6px;cursor:pointer;color:var(--ink-faint);}
+  .add-todo-btn{background:none;border:1px dashed var(--line);border-radius:6px;padding:7px 10px;font-size:11.5px;color:var(--ink-soft);cursor:pointer;margin-bottom:14px;}
+  .add-todo-btn:hover{border-color:var(--ink-soft);color:var(--ink);}
+
+  .review-card{background:var(--panel);border:1px solid var(--line-soft);border-radius:10px;padding:18px 22px;margin-bottom:14px;box-shadow:var(--shadow);}
+  .review-card .mhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px;flex-wrap:wrap;}
+  .review-card .mdate{font-family:var(--serif);font-size:24px;line-height:1.1;}
+  .review-card .mprogress{font-size:11px;color:var(--ink-faint);font-weight:600;}
+  .review-card .section-label{font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--ink-faint);font-weight:700;margin:12px 0 5px;}
+  .review-card .msummary{font-size:13px;line-height:1.6;color:var(--ink-soft);white-space:pre-wrap;}
+  .review-card ul{list-style:none;margin:0;padding:0;}
+  .review-card li{display:flex;align-items:flex-start;gap:8px;font-size:13px;padding:4px 0;}
+  .review-card li input{margin-top:2px;cursor:pointer;accent-color:var(--completed);}
+  .review-card li.done span.t{text-decoration:line-through;color:var(--ink-faint);}
+  .review-card .card-actions{display:flex;gap:12px;margin-top:12px;font-size:11px;color:var(--ink-faint);}
+  .review-card .card-actions span{cursor:pointer;text-decoration:underline;}
+  .review-card .card-actions span:hover{color:var(--ink);}
+  .role-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0;margin-top:5px;}
+
+  .footer-note{margin-top:40px;font-size:11px;color:var(--ink-faint);border-top:1px solid var(--line);padding-top:14px;line-height:1.6;}
+
+  /* ---------- Login ---------- */
+  .login-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:20px;}
+  .login-box{background:var(--panel);border-radius:14px;box-shadow:var(--shadow);padding:40px 36px 34px;max-width:360px;width:100%;text-align:center;}
+  .login-box .monogram{margin:0 auto 16px;width:52px;height:52px;font-size:30px;}
+  .login-box h1{font-family:var(--serif);font-size:30px;font-weight:400;margin:0 0 6px;}
+  .login-sub{font-size:12.5px;color:var(--ink-faint);margin:0 0 22px;}
+  .login-box .field{text-align:left;}
+  .login-error{font-size:12px;color:var(--reminder);background:var(--reminder-soft);border-radius:6px;padding:8px 10px;margin:2px 0 12px;text-align:left;line-height:1.45;}
+  .loading{padding:60px 0;text-align:center;color:var(--ink-faint);font-size:13px;}
+</style>
+</head>
+<body>
+
+<div id="login-screen" class="login-screen">
+  <div class="login-box">
+    <div class="monogram">N</div>
+    <h1>Operations</h1>
+    <p class="login-sub">Your personal calendar. Log in to continue.</p>
+    <form id="login-form">
+      <div class="field">
+        <label>Email</label>
+        <input type="text" id="login-email" class="input" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="login-password" class="input" autocomplete="current-password" required>
+      </div>
+      <p id="login-error" class="login-error" style="display:none;"></p>
+      <button type="submit" class="btn-primary" id="login-submit">Log in</button>
+    </form>
+  </div>
+</div>
+
+<div id="app" style="display:none;">
+  <header class="top">
+    <div class="brand">
+      <div class="monogram">N</div>
+      <div>
+        <p class="eyebrow">Nathaniel — Personal</p>
+        <h1>Operations <em>Calendar</em></h1>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="today-line" id="today-line"></span>
+      <span id="sign-out-link" class="sign-out-link">Sign out</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="active" data-tab="ops">Operations</button>
+    <button data-tab="dates">Dates</button>
+    <button data-tab="reviews">Weekly Review</button>
+  </nav>
+
+  <div id="loading" class="loading">Loading calendar…</div>
+
+  <!-- OPERATIONS TAB -->
+  <div id="tab-ops" style="display:none;">
+    <div class="year-nav">
+      <button class="icon-btn" id="prev-year-ops" aria-label="Previous year">‹</button>
+      <div class="yr" id="year-label-ops"></div>
+      <button class="icon-btn" id="next-year-ops" aria-label="Next year">›</button>
+      <button class="pill-btn" id="jump-today-ops">Today</button>
+      <div class="toolbar-right">
+        <select id="role-filter-ops" class="select"></select>
+        <select id="month-select-ops" class="select"><option value="all">All months</option></select>
+      </div>
+    </div>
+    <div class="layout">
+      <div class="months" id="months-ops"></div>
+      <div class="sidebar">
+        <div class="side-card" id="overdue-card-ops" style="display:none;">
+          <h4>Overdue</h4>
+          <div id="overdue-ops"></div>
+        </div>
+        <div class="side-card">
+          <h4>Upcoming reminders</h4>
+          <div id="upcoming-ops"></div>
+        </div>
+        <div class="side-card">
+          <h4>Roles <span class="link" data-manage-roles>Manage</span></h4>
+          <div class="roles-legend"></div>
+        </div>
+        <div class="side-card">
+          <h4>Entry types</h4>
+          <div class="legend-row"><span class="badge action">Action</span> a to-do or task</div>
+          <div class="legend-row"><span class="badge reminder">Reminder</span> flagged, shows in the sidebar</div>
+          <div class="legend-row"><span class="badge completed">Completed</span> done, whatever the type</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DATES TAB -->
+  <div id="tab-dates" style="display:none;">
+    <div class="year-nav">
+      <button class="icon-btn" id="prev-year-dates" aria-label="Previous year">‹</button>
+      <div class="yr" id="year-label-dates"></div>
+      <button class="icon-btn" id="next-year-dates" aria-label="Next year">›</button>
+      <button class="pill-btn" id="jump-today-dates">Today</button>
+      <div class="toolbar-right">
+        <select id="role-filter-dates" class="select"></select>
+        <select id="month-select-dates" class="select"><option value="all">All months</option></select>
+      </div>
+    </div>
+    <div class="layout">
+      <div class="months" id="months-dates"></div>
+      <div class="sidebar">
+        <div class="side-card">
+          <h4>Coming up</h4>
+          <div id="upcoming-dates"></div>
+        </div>
+        <div class="side-card">
+          <h4>Roles <span class="link" data-manage-roles>Manage</span></h4>
+          <div class="roles-legend"></div>
+        </div>
+        <div class="side-card">
+          <h4>Date types</h4>
+          <div class="legend-row"><span class="badge kind">Event</span> launch, meeting, appointment</div>
+          <div class="legend-row"><span class="badge kind">Deadline</span> something due</div>
+          <div class="legend-row"><span class="badge kind">Travel</span> trips, flights, Paris / Milan</div>
+          <div class="legend-row"><span class="badge kind">Social</span> birthdays, plans, people</div>
+          <div class="legend-row"><span class="badge kind">Other</span> anything else worth marking</div>
+          <div class="legend-row"><span class="badge completed">Completed</span> it's happened</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WEEKLY REVIEW TAB -->
+  <div id="tab-reviews" style="display:none;">
+    <div class="reviews-wrap">
+      <div id="reviews-list"></div>
+      <div class="review-form">
+        <h3 id="review-form-heading">This week's review</h3>
+        <div class="field">
+          <label>Week starting</label>
+          <input type="date" id="review-date">
+        </div>
+        <div class="field">
+          <label>How the week went</label>
+          <textarea id="review-summary" placeholder="What moved, what got stuck, anything to remember…"></textarea>
+        </div>
+        <div class="field">
+          <label>Wins</label>
+          <textarea id="review-wins" placeholder="Small or big — worth writing down." style="min-height:44px;"></textarea>
+        </div>
+        <div class="field">
+          <label>To-dos for next week</label>
+          <div class="todo-rows" id="todo-rows"></div>
+          <button type="button" class="add-todo-btn" id="add-todo">+ Add to-do</button>
+        </div>
+        <button class="btn-primary" id="save-review">Save weekly review</button>
+        <button type="button" class="btn-ghost" id="review-cancel-edit" style="display:none;">Cancel edit</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-note">
+    Private to you — saved to your own Supabase database behind your login. Click any day to add an entry; click a month's name to open it on its own.
+  </div>
+</div>
+
+<!-- DAY MODAL (shared by Operations + Dates) -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="modal-date-title"></h2>
+      <button class="close" id="modal-close" aria-label="Close">✕</button>
+    </div>
+    <div id="modal-entries"></div>
+    <form class="new-entry" id="new-entry-form">
+      <p class="form-heading" id="entry-form-heading">Add to this day</p>
+      <div class="field">
+        <label>Role</label>
+        <div class="seg" id="role-toggle"></div>
+      </div>
+      <div class="field">
+        <label>Type</label>
+        <div class="seg" id="type-toggle"></div>
+      </div>
+      <div class="field">
+        <label>Title</label>
+        <input type="text" id="entry-title" placeholder="e.g. Send weekly sales report" required>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>Time (optional)</label>
+          <input type="time" id="entry-time">
+        </div>
+        <div class="field">
+          <label>Date</label>
+          <input type="date" id="entry-date">
+        </div>
+      </div>
+      <div class="field">
+        <label>Notes (optional)</label>
+        <textarea id="entry-notes" placeholder="Any detail worth keeping…"></textarea>
+      </div>
+      <button type="submit" class="btn-primary" id="entry-submit-btn">Add to calendar</button>
+      <button type="button" class="btn-ghost" id="entry-cancel-edit" style="display:none;">Cancel edit</button>
+    </form>
+  </div>
+</div>
+
+<!-- ROLES MODAL -->
+<div class="overlay" id="roles-overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>Roles</h2>
+      <button class="close" id="roles-close" aria-label="Close">✕</button>
+    </div>
+    <p class="hint">Rename, recolour or add roles. Archiving a role hides it from new entries but keeps its past entries on the calendar.</p>
+    <div id="roles-edit-list"></div>
+    <button type="button" class="add-todo-btn" id="add-role">+ Add role</button>
+    <button type="button" class="btn-primary" id="save-roles">Save roles</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ======================================================================
+  //  SETUP: paste your own Supabase project's values here (see SETUP.md).
+  //  Use a NEW Supabase project — not the GR10K one — so personal data
+  //  stays separate from work.
+  // ======================================================================
+  const SUPABASE_URL = 'PASTE_YOUR_SUPABASE_PROJECT_URL_HERE';
+  const SUPABASE_ANON_KEY = 'PASTE_YOUR_SUPABASE_ANON_KEY_HERE';
+
+  const configured = /^https:\/\/.+\.supabase\.co\/?$/.test(SUPABASE_URL) && SUPABASE_ANON_KEY.length > 40;
+  const sb = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+  const KEYS = { ops:'personal-entries', dates:'personal-date-entries', reviews:'personal-reviews', roles:'personal-roles' };
+
+  const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  const DOW = ["M","T","W","T","F","S","S"];
+  const todayStr = fmtDate(new Date());
+
+  // Default roles — editable in the app via "Manage" (stored in Supabase).
+  const DEFAULT_ROLES = [
+    { id:'gr10k',         name:'GR10K',         color:'#2F7D72', archived:false },
+    { id:'zerotec',       name:'ZERØTEC',       color:'#3B4FA8', archived:false },
+    { id:'harrison-wong', name:'Harrison Wong', color:'#9A3354', archived:false },
+    { id:'freelance',     name:'Freelance',     color:'#B7791F', archived:false },
+    { id:'personal',      name:'Personal',      color:'#6B4E9B', archived:false }
+  ];
+  let roles = [];
+
+  // ---------- Two calendars, one engine ----------
+  // Entry: {id, date, time, title, notes, type, role, done}
+  const calendars = {
+    ops: {
+      key: 'ops',
+      entries: [],
+      typeOrder: ['action','reminder'],
+      typeLabels: { action:'Action', reminder:'Reminder' },
+      defaultType: 'action',
+      year: new Date().getFullYear(),
+      viewMonth: 'all',
+      roleFilter: 'all',
+      placeholder: 'e.g. Send weekly sales report',
+      els: { months:'months-ops', yearLabel:'year-label-ops', monthSelect:'month-select-ops', roleFilter:'role-filter-ops',
+             prevYear:'prev-year-ops', nextYear:'next-year-ops', jumpToday:'jump-today-ops', upcoming:'upcoming-ops' },
+      upcomingEmpty: 'No open reminders.',
+      upcomingFilter: e => e.type === 'reminder' && !e.done
+    },
+    dates: {
+      key: 'dates',
+      entries: [],
+      typeOrder: ['event','deadline','travel','social','other'],
+      typeLabels: { event:'Event', deadline:'Deadline', travel:'Travel', social:'Social', other:'Other' },
+      defaultType: 'event',
+      year: new Date().getFullYear(),
+      viewMonth: 'all',
+      roleFilter: 'all',
+      placeholder: 'e.g. Flight to Paris',
+      els: { months:'months-dates', yearLabel:'year-label-dates', monthSelect:'month-select-dates', roleFilter:'role-filter-dates',
+             prevYear:'prev-year-dates', nextYear:'next-year-dates', jumpToday:'jump-today-dates', upcoming:'upcoming-dates' },
+      upcomingEmpty: 'Nothing coming up.',
+      upcomingFilter: e => !e.done && e.date >= todayStr
+    }
+  };
+
+  let reviews = [];  // {id, date, summary, wins, todos:[{text, role, done}]}
+  let selectedDate = null;
+  let selectedType = 'action';
+  let selectedRole = null;
+  let editingEntryId = null;
+  let editingReviewId = null;
+  let activeCal = 'ops';
+
+  // ---------- Helpers ----------
+  function fmtDate(d){
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+  function parseDate(s){ const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); }
+  function niceDate(s){ return parseDate(s).toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long', year:'numeric'}); }
+  function shortDate(s){ return parseDate(s).toLocaleDateString('en-GB', {day:'2-digit', month:'short'}); }
+  function weekLabel(s){ return 'Week of ' + parseDate(s).toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'}); }
+  function mondayOf(d){ const x = new Date(d); const off = (x.getDay()+6)%7; x.setDate(x.getDate()-off); return fmtDate(x); }
+  function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+  function esc(str){ const div = document.createElement('div'); div.textContent = str==null ? '' : str; return div.innerHTML; }
+  function hexToSoft(hex, alpha){
+    const h = hex.replace('#','');
+    const r = parseInt(h.slice(0,2),16), g = parseInt(h.slice(2,4),16), b = parseInt(h.slice(4,6),16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+  function roleById(id){ return roles.find(r=>r.id===id) || { id:id||'none', name:'No role', color:'#8A8A93', archived:true }; }
+  function activeRoles(){ return roles.filter(r=>!r.archived); }
+  function sortEntries(list){ return [...list].sort((a,b)=> a.date.localeCompare(b.date) || (a.time||'99').localeCompare(b.time||'99')); }
+  function visibleEntries(cfg){ return cfg.roleFilter==='all' ? cfg.entries : cfg.entries.filter(e=>e.role===cfg.roleFilter); }
+
+  // ---------- Load / save (Supabase kv_store) ----------
+  async function loadKey(key, fallback){
+    try{
+      const { data, error } = await sb.from('kv_store').select('value').eq('key', key).maybeSingle();
+      if(error) throw error;
+      return data ? data.value : fallback;
+    }catch(e){ console.error('Could not load', key, e); return fallback; }
+  }
+  async function saveKey(key, value){
+    try{
+      const { error } = await sb.from('kv_store').upsert({ key, value, updated_at:new Date().toISOString() }, { onConflict:'key' });
+      if(error) throw error;
+    }catch(e){ console.error('Could not save', key, e); alert('Could not save — please check your connection and try again.'); }
+  }
+  async function loadAll(){
+    roles = await loadKey(KEYS.roles, null);
+    if(!Array.isArray(roles) || !roles.length) roles = DEFAULT_ROLES.map(r=>({...r}));
+    calendars.ops.entries = await loadKey(KEYS.ops, []);
+    calendars.dates.entries = await loadKey(KEYS.dates, []);
+    reviews = await loadKey(KEYS.reviews, []);
+  }
+  const saveEntries = cfg => saveKey(KEYS[cfg.key], cfg.entries);
+  const saveReviews = () => saveKey(KEYS.reviews, reviews);
+  const saveRoles = () => saveKey(KEYS.roles, roles);
+
+  // ---------- Calendar rendering (shared) ----------
+  function renderCalendar(cfg){
+    document.getElementById(cfg.els.yearLabel).textContent = cfg.year;
+    const wrap = document.getElementById(cfg.els.months);
+    wrap.innerHTML = '';
+    if(cfg.viewMonth === 'all'){
+      wrap.className = 'months';
+      for(let m=0;m<12;m++) wrap.appendChild(renderMonth(cfg, cfg.year, m, false));
+    } else {
+      wrap.className = 'months single-month';
+      wrap.appendChild(renderMonth(cfg, cfg.year, cfg.viewMonth, true));
+    }
+    renderUpcoming(cfg);
+    if(cfg.key==='ops') renderOverdue();
+  }
+
+  function renderMonth(cfg, year, month, single){
+    const card = document.createElement('div');
+    const now = new Date();
+    card.className = 'month-card' + (!single && year===now.getFullYear() && month===now.getMonth() ? ' current' : '');
+
+    const h3 = document.createElement('h3');
+    h3.innerHTML = `${MONTH_NAMES[month]} <span>${year}</span>`;
+    if(!single){
+      h3.title = 'Open this month';
+      h3.addEventListener('click', ()=>{ cfg.viewMonth = month; document.getElementById(cfg.els.monthSelect).value = String(month); renderCalendar(cfg); });
+    }
+    card.appendChild(h3);
+
+    const dowRow = document.createElement('div');
+    dowRow.className = 'dow-row';
+    (single ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : DOW).forEach(d=>{ const el=document.createElement('div'); el.textContent=d; dowRow.appendChild(el); });
+    card.appendChild(dowRow);
+
+    const grid = document.createElement('div');
+    grid.className = 'day-grid' + (single ? ' single' : '');
+    let startPad = new Date(year, month, 1).getDay() - 1;
+    if(startPad < 0) startPad = 6;
+    const daysInMonth = new Date(year, month+1, 0).getDate();
+    for(let i=0;i<startPad;i++){ const pad=document.createElement('div'); pad.className='day-cell pad'; grid.appendChild(pad); }
+
+    const entries = visibleEntries(cfg);
+    for(let d=1; d<=daysInMonth; d++){
+      const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      const dow = (startPad + d - 1) % 7;
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'day-cell' + (dateStr===todayStr ? ' today' : '') + (dow>=5 ? ' weekend' : '');
+      const dayEntries = sortEntries(entries.filter(e=>e.date===dateStr));
+
+      if(single){
+        const num = document.createElement('span'); num.className='daynum'; num.textContent=d; cell.appendChild(num);
+        if(dayEntries.length){
+          const box = document.createElement('span'); box.className='dots';
+          const shown = dayEntries.slice(0,3);
+          shown.forEach(e=>{
+            const r = roleById(e.role);
+            const chip = document.createElement('span');
+            chip.className = 'chip' + (e.type==='reminder' ? ' is-reminder' : '') + (e.done ? ' is-done' : '');
+            chip.style.color = r.color;
+            chip.style.background = hexToSoft(r.color, 0.12);
+            chip.textContent = (e.time ? e.time+' ' : '') + e.title;
+            chip.title = `${r.name} · ${cfg.typeLabels[e.type]||e.type}${e.done?' · Completed':''} — ${e.title}`;
+            box.appendChild(chip);
+          });
+          if(dayEntries.length > shown.length){
+            const more = document.createElement('span'); more.className='more'; more.textContent = `+${dayEntries.length-shown.length} more`; box.appendChild(more);
+          }
+          cell.appendChild(box);
+        }
+      } else {
+        cell.appendChild(document.createTextNode(d));
+        if(dayEntries.length){
+          const dots = document.createElement('span'); dots.className='dots';
+          const openRoles = [...new Set(dayEntries.filter(e=>!e.done).map(e=>e.role))];
+          openRoles.slice(0,4).forEach(rid=>{ const i=document.createElement('i'); i.style.background=roleById(rid).color; dots.appendChild(i); });
+          if(dayEntries.some(e=>e.done)){ const i=document.createElement('i'); i.style.background='var(--completed)'; i.style.opacity='0.55'; dots.appendChild(i); }
+          cell.appendChild(dots);
+          cell.title = dayEntries.map(e=>`${e.done?'✓ ':''}${e.title}`).join('\n');
+        }
+      }
+      cell.addEventListener('click', ()=>openDay(cfg, dateStr));
+      grid.appendChild(cell);
+    }
+    card.appendChild(grid);
+    return card;
+  }
+
+  // ---------- Sidebar ----------
+  function rowItem(cfg, e, overdue){
+    const r = roleById(e.role);
+    const row = document.createElement('div');
+    row.className = 'row-item' + (overdue ? ' overdue' : '');
+    row.innerHTML = `
+      <div class="rdate">${shortDate(e.date)}</div>
+      <div class="rtext">
+        <div class="rtitle">${esc(e.title)}</div>
+        <div class="rmeta"><span class="swatch" style="background:${r.color};width:7px;height:7px;"></span>${esc(r.name)}${e.time ? ' · '+esc(e.time) : ''}${cfg.key==='dates' ? ' · '+esc(cfg.typeLabels[e.type]||'') : ''}</div>
+      </div>`;
+    row.addEventListener('click', ()=>openDay(cfg, e.date));
+    return row;
+  }
+  function renderUpcoming(cfg){
+    const list = document.getElementById(cfg.els.upcoming);
+    const items = sortEntries(visibleEntries(cfg).filter(cfg.upcomingFilter));
+    list.innerHTML = '';
+    if(!items.length){ list.innerHTML = `<p class="empty-note">${cfg.upcomingEmpty}</p>`; return; }
+    items.slice(0,20).forEach(e=> list.appendChild(rowItem(cfg, e, e.date < todayStr)));
+  }
+  function renderOverdue(){
+    const cfg = calendars.ops;
+    const items = sortEntries(visibleEntries(cfg).filter(e=>!e.done && e.type==='action' && e.date < todayStr));
+    const card = document.getElementById('overdue-card-ops');
+    const list = document.getElementById('overdue-ops');
+    card.style.display = items.length ? 'block' : 'none';
+    list.innerHTML = '';
+    items.slice(0,15).forEach(e=> list.appendChild(rowItem(cfg, e, true)));
+  }
+  function renderRoleLegends(){
+    document.querySelectorAll('.roles-legend').forEach(el=>{
+      el.innerHTML = activeRoles().map(r=>`<div class="legend-row"><span class="swatch" style="background:${r.color}"></span>${esc(r.name)}</div>`).join('')
+        || '<p class="empty-note">No active roles.</p>';
+    });
+  }
+  function renderRoleFilters(){
+    Object.values(calendars).forEach(cfg=>{
+      const sel = document.getElementById(cfg.els.roleFilter);
+      const opts = ['<option value="all">All roles</option>'].concat(
+        roles.map(r=>`<option value="${esc(r.id)}">${esc(r.name)}${r.archived?' (archived)':''}</option>`));
+      sel.innerHTML = opts.join('');
+      if(cfg.roleFilter!=='all' && !roles.some(r=>r.id===cfg.roleFilter)) cfg.roleFilter='all';
+      sel.value = cfg.roleFilter;
+    });
+  }
+
+  // ---------- Day modal ----------
+  function buildToggles(cfg, entryRoleId){
+    const tWrap = document.getElementById('type-toggle');
+    tWrap.innerHTML = '';
+    cfg.typeOrder.forEach(t=>{
+      const b = document.createElement('button');
+      b.type='button'; b.dataset.type=t; b.className='t-'+t; b.textContent=cfg.typeLabels[t];
+      b.addEventListener('click', ()=>setSelectedType(t));
+      tWrap.appendChild(b);
+    });
+    const rWrap = document.getElementById('role-toggle');
+    rWrap.innerHTML = '';
+    let list = activeRoles();
+    if(entryRoleId && !list.some(r=>r.id===entryRoleId)) list = list.concat([roleById(entryRoleId)]);
+    list.forEach(r=>{
+      const b = document.createElement('button');
+      b.type='button'; b.dataset.role=r.id;
+      b.innerHTML = `<span class="swatch" style="background:${r.color};width:8px;height:8px;"></span>${esc(r.name)}`;
+      b.addEventListener('click', ()=>setSelectedRole(r.id));
+      rWrap.appendChild(b);
+    });
+  }
+  function setSelectedType(t){
+    selectedType = t;
+    document.querySelectorAll('#type-toggle button').forEach(b=> b.classList.toggle('sel', b.dataset.type===t));
+  }
+  function setSelectedRole(id){
+    selectedRole = id;
+    document.querySelectorAll('#role-toggle button').forEach(b=>{
+      const on = b.dataset.role===id;
+      b.classList.toggle('sel', on);
+      b.style.background = on ? roleById(b.dataset.role).color : '';
+      b.style.borderColor = on ? roleById(b.dataset.role).color : '';
+      const sw = b.querySelector('.swatch'); if(sw) sw.style.boxShadow = on ? '0 0 0 1.5px #fff' : '';
+    });
+  }
+  function defaultRole(cfg){
+    if(cfg.roleFilter!=='all' && activeRoles().some(r=>r.id===cfg.roleFilter)) return cfg.roleFilter;
+    const last = (function(){ try{ return localStorage.getItem('personal-last-role'); }catch(e){ return null; } })();
+    if(last && activeRoles().some(r=>r.id===last)) return last;
+    return activeRoles()[0] ? activeRoles()[0].id : null;
+  }
+
+  function openDay(cfg, dateStr){
+    activeCal = cfg.key;
+    selectedDate = dateStr;
+    document.getElementById('modal-date-title').textContent = niceDate(dateStr);
+    document.getElementById('entry-title').placeholder = cfg.placeholder;
+    clearEntryForm();
+    renderModalEntries();
+    document.getElementById('overlay').classList.add('open');
+    setTimeout(()=>document.getElementById('entry-title').focus(), 50);
+  }
+  function closeDay(){
+    document.getElementById('overlay').classList.remove('open');
+    selectedDate = null; editingEntryId = null;
+  }
+  function clearEntryForm(){
+    const cfg = calendars[activeCal];
+    editingEntryId = null;
+    buildToggles(cfg, null);
+    setSelectedType(cfg.defaultType);
+    setSelectedRole(defaultRole(cfg));
+    document.getElementById('entry-title').value = '';
+    document.getElementById('entry-notes').value = '';
+    document.getElementById('entry-time').value = '';
+    document.getElementById('entry-date').value = selectedDate;
+    document.getElementById('entry-form-heading').innerHTML = 'Add to this day';
+    document.getElementById('entry-submit-btn').textContent = 'Add to calendar';
+    document.getElementById('entry-cancel-edit').style.display = 'none';
+  }
+  function startEditEntry(entry){
+    const cfg = calendars[activeCal];
+    editingEntryId = entry.id;
+    buildToggles(cfg, entry.role);
+    setSelectedType(entry.type);
+    setSelectedRole(entry.role);
+    document.getElementById('entry-title').value = entry.title;
+    document.getElementById('entry-notes').value = entry.notes || '';
+    document.getElementById('entry-time').value = entry.time || '';
+    document.getElementById('entry-date').value = entry.date;
+    document.getElementById('entry-form-heading').innerHTML = 'Editing entry <span class="editing-badge">EDIT</span>';
+    document.getElementById('entry-submit-btn').textContent = 'Save changes';
+    document.getElementById('entry-cancel-edit').style.display = 'block';
+    document.getElementById('entry-title').scrollIntoView({block:'center', behavior:'smooth'});
+    document.getElementById('entry-title').focus();
+  }
+
+  function renderModalEntries(){
+    const cfg = calendars[activeCal];
+    const wrap = document.getElementById('modal-entries');
+    const dayEntries = sortEntries(cfg.entries.filter(e=>e.date===selectedDate));
+    if(!dayEntries.length){ wrap.innerHTML = '<p class="empty-note">Nothing logged for this day yet.</p>'; return; }
+    wrap.innerHTML = '';
+    dayEntries.forEach(e=>{
+      const r = roleById(e.role);
+      const item = document.createElement('div');
+      item.className = 'entry-item' + (e.done ? ' done' : '');
+      item.style.borderLeftColor = r.color;
+      const typeBadge = e.done
+        ? '<span class="badge completed">Completed</span>'
+        : (cfg.key==='ops' ? `<span class="badge ${e.type}">${cfg.typeLabels[e.type]}</span>` : `<span class="badge kind">${esc(cfg.typeLabels[e.type]||e.type)}</span>`);
+      item.innerHTML = `
+        <div class="entry-top">
+          <div class="entry-title">${e.time ? `<span class="entry-time">${esc(e.time)}</span>` : ''}${esc(e.title)}</div>
+          <div class="entry-badges"><span class="badge role" style="background:${r.color}">${esc(r.name)}</span>${typeBadge}</div>
+        </div>
+        ${e.notes ? `<div class="entry-notes">${esc(e.notes)}</div>` : ''}
+        <div class="entry-actions">
+          <span data-act="toggle">${e.done ? 'Reopen' : 'Mark done'}</span>
+          <span data-act="edit">Edit</span>
+          <span data-act="delete">Delete</span>
+        </div>`;
+      item.querySelectorAll('[data-act]').forEach(el=>{
+        el.addEventListener('click', async ()=>{
+          const act = el.dataset.act;
+          if(act==='edit'){ startEditEntry(e); return; }
+          if(act==='toggle'){ e.done = !e.done; }
+          if(act==='delete'){
+            if(!confirm(`Delete "${e.title}"?`)) return;
+            cfg.entries = cfg.entries.filter(x=>x.id!==e.id);
+            if(editingEntryId===e.id) clearEntryForm();
+          }
+          await saveEntries(cfg);
+          renderModalEntries();
+          renderCalendar(cfg);
+        });
+      });
+      wrap.appendChild(item);
+    });
+  }
+
+  document.getElementById('new-entry-form').addEventListener('submit', async (ev)=>{
+    ev.preventDefault();
+    const cfg = calendars[activeCal];
+    const title = document.getElementById('entry-title').value.trim();
+    if(!title) return;
+    if(!selectedRole){ alert('Add a role first (Roles → Manage).'); return; }
+    const data = {
+      title,
+      notes: document.getElementById('entry-notes').value.trim(),
+      time: document.getElementById('entry-time').value || '',
+      date: document.getElementById('entry-date').value || selectedDate,
+      type: selectedType,
+      role: selectedRole
+    };
+    if(editingEntryId){
+      const entry = cfg.entries.find(x=>x.id===editingEntryId);
+      if(entry) Object.assign(entry, data);
+    } else {
+      cfg.entries.push({ id:uid(), done:false, ...data });
+    }
+    try{ localStorage.setItem('personal-last-role', selectedRole); }catch(e){}
+    await saveEntries(cfg);
+    renderCalendar(cfg);
+    if(data.date !== selectedDate){
+      // Moved to another day: follow it so it's clear where it went.
+      selectedDate = data.date;
+      document.getElementById('modal-date-title').textContent = niceDate(selectedDate);
+    }
+    clearEntryForm();
+    renderModalEntries();
+  });
+  document.getElementById('entry-cancel-edit').addEventListener('click', clearEntryForm);
+  document.getElementById('modal-close').addEventListener('click', closeDay);
+  document.getElementById('overlay').addEventListener('click', e=>{ if(e.target.id==='overlay') closeDay(); });
+
+  // ---------- Roles manager ----------
+  let draftRoles = [];
+  function openRoles(){
+    draftRoles = roles.map(r=>({...r}));
+    renderRolesEditor();
+    document.getElementById('roles-overlay').classList.add('open');
+  }
+  function closeRoles(){ document.getElementById('roles-overlay').classList.remove('open'); }
+  function renderRolesEditor(){
+    const wrap = document.getElementById('roles-edit-list');
+    wrap.innerHTML = '';
+    draftRoles.forEach((r, idx)=>{
+      const row = document.createElement('div');
+      row.className = 'role-edit-row' + (r.archived ? ' archived' : '');
+      row.innerHTML = `
+        <input type="color" value="${esc(r.color)}">
+        <input type="text" class="input" value="${esc(r.name)}" placeholder="Role name">
+        <label><input type="checkbox" ${r.archived?'checked':''}> Archive</label>`;
+      const [color, name] = row.querySelectorAll('input');
+      const arch = row.querySelector('input[type=checkbox]');
+      color.addEventListener('input', ()=>{ draftRoles[idx].color = color.value; });
+      name.addEventListener('input', ()=>{ draftRoles[idx].name = name.value; });
+      arch.addEventListener('change', ()=>{ draftRoles[idx].archived = arch.checked; row.classList.toggle('archived', arch.checked); });
+      wrap.appendChild(row);
+    });
+  }
+  document.querySelectorAll('[data-manage-roles]').forEach(el=> el.addEventListener('click', openRoles));
+  document.getElementById('roles-close').addEventListener('click', closeRoles);
+  document.getElementById('roles-overlay').addEventListener('click', e=>{ if(e.target.id==='roles-overlay') closeRoles(); });
+  document.getElementById('add-role').addEventListener('click', ()=>{
+    const palette = ['#C2553A','#1F7A8C','#5E8C31','#8C5E9A','#A6802B','#455A64'];
+    draftRoles.push({ id:'role-'+uid(), name:'', color:palette[draftRoles.length % palette.length], archived:false });
+    renderRolesEditor();
+    const inputs = document.querySelectorAll('#roles-edit-list input[type=text]');
+    inputs[inputs.length-1].focus();
+  });
+  document.getElementById('save-roles').addEventListener('click', async ()=>{
+    const cleaned = draftRoles.map(r=>({...r, name:r.name.trim()})).filter(r=>r.name);
+    if(!cleaned.some(r=>!r.archived)){ alert('Keep at least one active role.'); return; }
+    roles = cleaned;
+    await saveRoles();
+    closeRoles();
+    refreshAll();
+  });
+
+  // ---------- Weekly review ----------
+  function roleOptions(selected){
+    let list = activeRoles();
+    if(selected && !list.some(r=>r.id===selected)) list = list.concat([roleById(selected)]);
+    return list.map(r=>`<option value="${esc(r.id)}" ${r.id===selected?'selected':''}>${esc(r.name)}</option>`).join('');
+  }
+  function addTodoRow(todo){
+    const t = todo || {text:'', role:defaultRole(calendars.ops)};
+    const row = document.createElement('div');
+    row.className = 'todo-row';
+    row.innerHTML = `<input type="text" class="input todo-input" placeholder="To-do…" value="${esc(t.text)}"><select class="todo-role">${roleOptions(t.role)}</select><button type="button" aria-label="Remove">✕</button>`;
+    row.dataset.done = t.done ? '1' : '';
+    row.querySelector('button').addEventListener('click', ()=> row.remove());
+    document.getElementById('todo-rows').appendChild(row);
+  }
+  function resetReviewForm(){
+    editingReviewId = null;
+    document.getElementById('review-date').value = mondayOf(new Date());
+    document.getElementById('review-summary').value = '';
+    document.getElementById('review-wins').value = '';
+    document.getElementById('todo-rows').innerHTML = '';
+    addTodoRow(); addTodoRow();
+    document.getElementById('review-form-heading').textContent = "This week's review";
+    document.getElementById('save-review').textContent = 'Save weekly review';
+    document.getElementById('review-cancel-edit').style.display = 'none';
+  }
+  function startEditReview(r){
+    editingReviewId = r.id;
+    document.getElementById('review-date').value = r.date;
+    document.getElementById('review-summary').value = r.summary || '';
+    document.getElementById('review-wins').value = r.wins || '';
+    document.getElementById('todo-rows').innerHTML = '';
+    (r.todos && r.todos.length ? r.todos : [null]).forEach(t=> addTodoRow(t));
+    document.getElementById('review-form-heading').innerHTML = 'Editing review <span class="editing-badge">EDIT</span>';
+    document.getElementById('save-review').textContent = 'Save changes';
+    document.getElementById('review-cancel-edit').style.display = 'block';
+    document.querySelector('.review-form').scrollIntoView({block:'start', behavior:'smooth'});
+  }
+  function renderReviews(){
+    const wrap = document.getElementById('reviews-list');
+    const sorted = [...reviews].sort((a,b)=> b.date.localeCompare(a.date));
+    if(!sorted.length){ wrap.innerHTML = '<div class="review-card"><p class="empty-note">No weekly reviews yet — write your first one on the right.</p></div>'; return; }
+    wrap.innerHTML = '';
+    sorted.forEach(r=>{
+      const todos = (r.todos||[]).filter(t=>t.text && t.text.trim());
+      const doneCount = todos.filter(t=>t.done).length;
+      const card = document.createElement('div');
+      card.className = 'review-card';
+      card.innerHTML = `
+        <div class="mhead">
+          <div class="mdate">${weekLabel(r.date)}</div>
+          ${todos.length ? `<div class="mprogress">${doneCount}/${todos.length} done</div>` : ''}
+        </div>
+        ${r.summary ? `<div class="section-label">How it went</div><div class="msummary">${esc(r.summary)}</div>` : ''}
+        ${r.wins ? `<div class="section-label">Wins</div><div class="msummary">${esc(r.wins)}</div>` : ''}
+        ${todos.length ? `<div class="section-label">To-dos</div><ul>${todos.map((t,i)=>{
+          const role = roleById(t.role);
+          return `<li class="${t.done?'done':''}"><input type="checkbox" data-i="${i}" ${t.done?'checked':''}><span class="role-dot" style="background:${role.color}" title="${esc(role.name)}"></span><span class="t">${esc(t.text)}</span></li>`;
+        }).join('')}</ul>` : ''}
+        <div class="card-actions"><span data-act="edit">Edit</span><span data-act="delete">Delete</span></div>`;
+      card.querySelectorAll('li input').forEach(cb=>{
+        cb.addEventListener('change', async ()=>{
+          todos[Number(cb.dataset.i)].done = cb.checked;
+          await saveReviews();
+          renderReviews();
+        });
+      });
+      card.querySelector('[data-act=edit]').addEventListener('click', ()=> startEditReview(r));
+      card.querySelector('[data-act=delete]').addEventListener('click', async ()=>{
+        if(!confirm('Delete this weekly review?')) return;
+        reviews = reviews.filter(x=>x.id!==r.id);
+        if(editingReviewId===r.id) resetReviewForm();
+        await saveReviews();
+        renderReviews();
+      });
+      wrap.appendChild(card);
+    });
+  }
+  document.getElementById('add-todo').addEventListener('click', ()=> addTodoRow());
+  document.getElementById('review-cancel-edit').addEventListener('click', resetReviewForm);
+  document.getElementById('save-review').addEventListener('click', async ()=>{
+    const date = document.getElementById('review-date').value;
+    if(!date){ alert('Pick the week first.'); return; }
+    const todos = Array.from(document.querySelectorAll('#todo-rows .todo-row')).map(row=>({
+      text: row.querySelector('.todo-input').value.trim(),
+      role: row.querySelector('.todo-role').value,
+      done: row.dataset.done==='1'
+    })).filter(t=>t.text);
+    const data = {
+      date,
+      summary: document.getElementById('review-summary').value.trim(),
+      wins: document.getElementById('review-wins').value.trim(),
+      todos
+    };
+    if(editingReviewId){
+      const r = reviews.find(x=>x.id===editingReviewId);
+      if(r) Object.assign(r, data);
+    } else {
+      reviews.push({ id:uid(), ...data });
+    }
+    await saveReviews();
+    resetReviewForm();
+    renderReviews();
+  });
+
+  // ---------- Wiring ----------
+  function wireCalendar(cfg){
+    document.getElementById(cfg.els.prevYear).addEventListener('click', ()=>{ cfg.year--; renderCalendar(cfg); });
+    document.getElementById(cfg.els.nextYear).addEventListener('click', ()=>{ cfg.year++; renderCalendar(cfg); });
+    document.getElementById(cfg.els.jumpToday).addEventListener('click', ()=>{
+      cfg.year = new Date().getFullYear();
+      cfg.viewMonth = new Date().getMonth();
+      document.getElementById(cfg.els.monthSelect).value = String(cfg.viewMonth);
+      renderCalendar(cfg);
+    });
+    const sel = document.getElementById(cfg.els.monthSelect);
+    MONTH_NAMES.forEach((name,i)=>{ const o=document.createElement('option'); o.value=String(i); o.textContent=name; sel.appendChild(o); });
+    sel.addEventListener('change', ()=>{ cfg.viewMonth = sel.value==='all' ? 'all' : Number(sel.value); renderCalendar(cfg); });
+    document.getElementById(cfg.els.roleFilter).addEventListener('change', e=>{ cfg.roleFilter = e.target.value; renderCalendar(cfg); });
+  }
+  wireCalendar(calendars.ops);
+  wireCalendar(calendars.dates);
+
+  document.querySelectorAll('nav.tabs button').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      const tab = btn.dataset.tab;
+      ['ops','dates','reviews'].forEach(t=> document.getElementById('tab-'+t).style.display = t===tab ? 'block' : 'none');
+    });
+  });
+  document.addEventListener('keydown', e=>{
+    if(e.key==='Escape'){ closeDay(); closeRoles(); }
+  });
+
+  function refreshAll(){
+    renderRoleFilters();
+    renderRoleLegends();
+    renderCalendar(calendars.ops);
+    renderCalendar(calendars.dates);
+    renderReviews();
+  }
+
+  // ---------- Startup + auth ----------
+  let appStarted = false;
+  async function startApp(){
+    if(appStarted) return;
+    appStarted = true;
+    document.getElementById('today-line').textContent = new Date().toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long'});
+    await loadAll();
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('tab-ops').style.display = 'block';
+    refreshAll();
+    resetReviewForm();
+  }
+  function showApp(){
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    startApp();
+  }
+  function showLogin(msg){
+    appStarted = false;
+    document.getElementById('app').style.display = 'none';
+    document.getElementById('login-screen').style.display = 'flex';
+    const err = document.getElementById('login-error');
+    if(msg){ err.innerHTML = msg; err.style.display = 'block'; } else { err.style.display = 'none'; }
+    const btn = document.getElementById('login-submit');
+    btn.disabled = !configured;
+    btn.textContent = 'Log in';
+  }
+
+  if(!configured){
+    showLogin('<strong>Not connected yet.</strong> Paste your Supabase Project URL and anon key into the SETUP section near the top of the &lt;script&gt; in index.html (see SETUP.md).');
+    return;
+  }
+
+  document.getElementById('login-form').addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    const btn = document.getElementById('login-submit');
+    btn.disabled = true; btn.textContent = 'Logging in…';
+    const { error } = await sb.auth.signInWithPassword({
+      email: document.getElementById('login-email').value.trim(),
+      password: document.getElementById('login-password').value
+    });
+    if(error){
+      const msg = error.message === 'Invalid login credentials' ? 'Incorrect email or password.'
+        : (/fetch/i.test(error.message) ? 'Could not reach Supabase. If you haven\'t used it in a while, the free project may be paused — restore it from the Supabase dashboard.' : esc(error.message));
+      showLogin(msg);
+    }
+  });
+  document.getElementById('sign-out-link').addEventListener('click', ()=> sb.auth.signOut());
+  sb.auth.onAuthStateChange((event, session)=>{ if(session) showApp(); else showLogin(); });
+  (async ()=>{ const { data } = await sb.auth.getSession(); if(data && data.session) showApp(); else showLogin(); })();
+})();
+</script>
+</body>
+</html>
