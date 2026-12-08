@@ -436,8 +436,8 @@
   //  Use a NEW Supabase project — not the GR10K one — so personal data
   //  stays separate from work.
   // ======================================================================
-  const SUPABASE_URL = 'PASTE_YOUR_SUPABASE_PROJECT_URL_HERE';
-  const SUPABASE_ANON_KEY = 'PASTE_YOUR_SUPABASE_ANON_KEY_HERE';
+  const SUPABASE_URL = 'https://tisjujewkhfrcqtwumtr.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_m6B7uq7tHUrUE49r_SMgwA_oY8JPvCV';
 
   const configured = /^https:\/\/.+\.supabase\.co\/?$/.test(SUPABASE_URL) && SUPABASE_ANON_KEY.length > 40;
   const sb = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
